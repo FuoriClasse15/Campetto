@@ -1,5 +1,5 @@
 import { createCipheriv, createECDH, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign, type JsonWebKey } from "crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { pushSubs, settings } from "@/db/schema";
 
@@ -25,21 +25,8 @@ export function validSub(s: unknown): s is Sub {
   }
 }
 
-let ready: Promise<void> | null = null;
-export function ensurePushTables() {
-  ready ??= (async () => {
-    await db.execute(sql`CREATE TABLE IF NOT EXISTS push_subs (endpoint text PRIMARY KEY, p256dh text NOT NULL, auth text NOT NULL, player_id integer)`);
-    await db.execute(sql`CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value text NOT NULL)`);
-  })().catch((e) => {
-    ready = null;
-    throw e;
-  });
-  return ready;
-}
-
 /** Le chiavi VAPID vengono create una volta sola e salvate nel database. */
 export async function vapid(): Promise<{ publicKey: string; jwk: JsonWebKey }> {
-  await ensurePushTables();
   const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   await db
     .insert(settings)
