@@ -10,7 +10,7 @@ import { CampoTab } from "./CampoTab";
 import { LegaTab } from "./LegaTab";
 import { ModalHost } from "./Modals";
 
-const LS_ME = "calcetto_me";
+const LS_SESSION = "calcetto_session";
 const LS_TOKEN = "calcetto_admin";
 
 export function App({ matchId }: { matchId: string }) {
@@ -19,7 +19,7 @@ export function App({ matchId }: { matchId: string }) {
   const [notFound, setNotFound] = useState(false);
   const [offset, setOffset] = useState(0);
   const [ready, setReady] = useState(false);
-  const [me, setMeState] = useState<number | null>(null);
+  const [session, setSession] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("convocazioni");
   const [modal, setModal] = useState<ModalState>(null);
@@ -27,26 +27,25 @@ export function App({ matchId }: { matchId: string }) {
   const [now, setNow] = useState(() => Date.now());
 
   const seq = useRef(0);
-  const meRef = useRef<number | null>(null);
+  const sessionRef = useRef<string | null>(null);
   const tokenRef = useRef<string | null>(null);
   const promptedRef = useRef(false);
 
   useEffect(() => {
-    const m = localStorage.getItem(LS_ME);
+    const p = localStorage.getItem(LS_SESSION);
     const t = localStorage.getItem(LS_TOKEN);
-    const meId = m && /^\d+$/.test(m) ? Number(m) : null;
-    meRef.current = meId;
+    sessionRef.current = p;
     tokenRef.current = t;
-    setMeState(meId);
+    setSession(p);
     setToken(t);
     setReady(true);
   }, []);
 
-  const setMe = useCallback((id: number | null) => {
-    meRef.current = id;
-    setMeState(id);
-    if (id == null) localStorage.removeItem(LS_ME);
-    else localStorage.setItem(LS_ME, String(id));
+  const login = useCallback((t: string) => {
+    seq.current++;
+    localStorage.setItem(LS_SESSION, t);
+    sessionRef.current = t;
+    setSession(t);
   }, []);
 
   const toast = useCallback((msg: string, kind: "ok" | "err" = "ok") => {
@@ -58,14 +57,15 @@ export function App({ matchId }: { matchId: string }) {
   const headers = useCallback(() => {
     const h: Record<string, string> = { "content-type": "application/json" };
     if (tokenRef.current) h["x-admin-token"] = tokenRef.current;
+    if (sessionRef.current) h["x-player-token"] = sessionRef.current;
     return h;
   }, []);
 
   const refresh = useCallback(async () => {
     const s = seq.current;
     try {
-      const q = meRef.current != null ? `?me=${meRef.current}` : "";
-      const res = await fetch(`/api/matches/${matchId}/state${q}`, { headers: headers(), cache: "no-store" });
+      const sent = sessionRef.current;
+      const res = await fetch(`/api/matches/${matchId}/state`, { headers: headers(), cache: "no-store" });
       if (res.status === 404) {
         setNotFound(true);
         return;
@@ -77,6 +77,12 @@ export function App({ matchId }: { matchId: string }) {
         tokenRef.current = null;
         localStorage.removeItem(LS_TOKEN);
         setToken(null);
+      }
+      if (sent && j.me == null && sent === sessionRef.current) {
+        // PIN azzerato o giocatore rimosso
+        sessionRef.current = null;
+        localStorage.removeItem(LS_SESSION);
+        setSession(null);
       }
       setOffset(j.now - Date.now());
       setState(j);
@@ -98,7 +104,7 @@ export function App({ matchId }: { matchId: string }) {
       clearInterval(iv);
       document.removeEventListener("visibilitychange", vis);
     };
-  }, [ready, refresh, me, token]);
+  }, [ready, refresh, session, token]);
 
   useEffect(() => {
     const iv = setInterval(() => setNow(Date.now()), 1000);
@@ -150,21 +156,15 @@ export function App({ matchId }: { matchId: string }) {
   );
 
   const byId = useMemo(() => new Map((state?.players ?? []).map((p) => [p.id, p])), [state?.players]);
+  const me = state?.me ?? null;
   const meView = me != null ? byId.get(me) : undefined;
 
-  // forget identity if the player no longer exists
+  // primo accesso dal link: registrazione
   useEffect(() => {
-    if (state && me != null && (!byId.get(me) || !byId.get(me)!.active)) setMe(null);
-  }, [state, me, byId, setMe]);
-
-  // first visit from the WhatsApp link: ask "who are you?"
-  useEffect(() => {
-    if (!state || promptedRef.current || me != null) return;
+    if (!state || promptedRef.current) return;
     promptedRef.current = true;
-    if (sessionStorage.getItem("calcetto_prompted")) return;
-    sessionStorage.setItem("calcetto_prompted", "1");
-    if (state.match.status === "open") setModal({ kind: "identity" });
-  }, [state, me]);
+    if (!sessionRef.current && !state.isAdmin) setModal({ kind: "identity" });
+  }, [state]);
 
   // ---- 1h reminder for "In forse" players ----
   const startMs = state ? new Date(state.match.startsAt).getTime() : 0;
@@ -197,7 +197,7 @@ export function App({ matchId }: { matchId: string }) {
         state,
         me,
         meView,
-        setMe,
+        login,
         isAdmin: state.isAdmin,
         act,
         refresh,
@@ -260,13 +260,9 @@ export function App({ matchId }: { matchId: string }) {
           </div>
           <div className="flex items-center gap-2">
             {meView && (
-              <button
-                onClick={() => setModal({ kind: "identity" })}
-                className="max-w-[88px] truncate rounded-full border border-line bg-panel px-2.5 py-1 text-[11px] font-bold"
-                title="Cambia identità"
-              >
+              <span className="max-w-[96px] truncate rounded-full border border-line bg-panel px-2.5 py-1 text-[11px] font-bold">
                 {meView.name}
-              </button>
+              </span>
             )}
             <button
               onClick={() => (ctx.isAdmin ? logoutAdmin() : setModal({ kind: "admin" }))}

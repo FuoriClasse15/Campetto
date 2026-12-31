@@ -6,7 +6,7 @@ import type { Action, ActResult, AppState, PlayerView } from "@/lib/types";
 export type ModalState =
   | null
   | { kind: "identity" }
-  | { kind: "add"; self?: boolean }
+  | { kind: "add" }
   | { kind: "admin" }
   | { kind: "settings" }
   | { kind: "results" }
@@ -17,7 +17,7 @@ export type Ctx = {
   state: AppState;
   me: number | null;
   meView: PlayerView | undefined;
-  setMe: (id: number | null) => void;
+  login: (token: string) => void;
   isAdmin: boolean;
   act: (a: Action) => Promise<ActResult>;
   refresh: () => Promise<void>;

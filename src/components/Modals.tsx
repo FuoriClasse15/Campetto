@@ -2,13 +2,15 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Check, CircleHelp, Minus, Plus, Search, Trash2, X, ShieldCheck, Crown, Rocket } from "lucide-react";
+import { Camera, Check, CircleHelp, Minus, Plus, Trash2, X, ShieldCheck, Crown, Rocket } from "lucide-react";
 import type { AttStatus } from "@/lib/types";
 import { useApp, type ModalState } from "./ctx";
 import { Avatar } from "./Avatar";
 import { processPhoto } from "@/lib/client/photo";
 import { toLocalInput } from "@/lib/client/format";
 import { finalScore } from "@/lib/score";
+import { FIELDS } from "@/lib/fields";
+import { Calendar, FieldPicker, TimePicker } from "./MatchPicker";
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
@@ -35,7 +37,7 @@ export function ModalHost({ modal, onAdminLogin }: { modal: ModalState; onAdminL
     case "identity":
       return <IdentityModal />;
     case "add":
-      return <AddModal self={!!modal.self} />;
+      return <AddModal />;
     case "admin":
       return <AdminModal onLogin={onAdminLogin} />;
     case "settings":
@@ -47,47 +49,68 @@ export function ModalHost({ modal, onAdminLogin }: { modal: ModalState; onAdminL
   }
 }
 
-/* ------------------------------ Identity ------------------------------ */
+/* ------------------------------ Registrazione / accesso ------------------------------ */
 function IdentityModal() {
-  const { state, setMe, closeModal, openModal, toast, me } = useApp();
-  const [q, setQ] = useState("");
-  const list = state.players
-    .filter((p) => p.active && p.name.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const { login, closeModal, toast } = useApp();
+  const [mode, setMode] = useState<"register" | "login">("register");
+  const [name, setName] = useState("");
+  const [pin, setPin] = useState("");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode, name, pin, photo }),
+      });
+      const j = (await res.json()) as { ok: boolean; token?: string; error?: string };
+      if (j.ok && j.token) {
+        login(j.token);
+        closeModal();
+        toast(mode === "register" ? "Benvenuto in squadra! ⚽" : "Bentornato!");
+      } else toast(j.error ?? "Errore", "err");
+    } catch {
+      toast("Connessione assente", "err");
+    }
+    setBusy(false);
+  };
+
   return (
-    <Sheet title="Chi sei?" onClose={closeModal}>
-      <p className="mb-3 text-sm text-muted">
-        Scegli il tuo nome: lo ricorderemo su questo dispositivo, così potrai aggiornare da solo la tua presenza e giocare al fantacalcio.
-      </p>
-      <div className="relative mb-3">
-        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-        <input className="input !pl-9" placeholder="Cerca il tuo nome…" value={q} onChange={(e) => setQ(e.target.value)} />
+    <Sheet title={mode === "register" ? "Registrati" : "Accedi"} onClose={closeModal}>
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-2">
+          {(["register", "login"] as const).map((m) => (
+            <button key={m} type="button" onClick={() => setMode(m)} className={`btn !py-2 text-xs ${mode === m ? "btn-neon" : "btn-ghost"}`}>
+              {m === "register" ? "Sono nuovo" : "Ho già un nome"}
+            </button>
+          ))}
+        </div>
+        <input className="input" placeholder="Il tuo nome, come ti chiamano gli amici" value={name} maxLength={50} autoCapitalize="words" onChange={(e) => setName(e.target.value)} />
+        <input
+          className="input text-center text-xl tracking-[0.4em]"
+          type="password"
+          inputMode="numeric"
+          maxLength={8}
+          placeholder="PIN"
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+        />
+        <p className="text-xs text-muted">
+          {mode === "register"
+            ? "Scegli un PIN di almeno 4 cifre e ricordalo: il nome resta tuo e ti serve per entrare da un altro telefono."
+            : "Scrivi il nome e il PIN che hai scelto."}
+        </p>
+        {mode === "register" && <PhotoPicker value={photo} onChange={setPhoto} name={name} />}
+        <button className="btn btn-neon w-full !py-3" disabled={busy || name.trim().length < 2 || pin.length < 4} onClick={submit}>
+          {mode === "register" ? "Entra in squadra" : "Accedi"}
+        </button>
+        <button className="btn btn-ghost w-full" onClick={closeModal}>
+          Guardo soltanto
+        </button>
       </div>
-      <div className="grid max-h-[42dvh] grid-cols-2 gap-2 overflow-y-auto">
-        {list.map((p) => (
-          <button
-            key={p.id}
-            onClick={() => {
-              setMe(p.id);
-              closeModal();
-              toast(`Ciao ${p.name}! 👋`);
-            }}
-            className={`flex items-center gap-2 rounded-xl border p-2 text-left active:scale-95 ${
-              p.id === me ? "border-neon bg-neon/10" : "border-line bg-black/20"
-            }`}
-          >
-            <Avatar player={p} size={36} />
-            <span className="truncate text-sm font-bold">{p.name}</span>
-          </button>
-        ))}
-        {list.length === 0 && <div className="col-span-2 py-4 text-center text-sm text-muted">Nessun risultato</div>}
-      </div>
-      <button className="btn btn-neon mt-4 w-full" onClick={() => openModal({ kind: "add", self: true })}>
-        <Plus size={18} /> Non sono in lista: sono nuovo / ospite
-      </button>
-      <button className="btn btn-ghost mt-2 w-full" onClick={closeModal}>
-        Guardo soltanto
-      </button>
     </Sheet>
   );
 }
@@ -148,13 +171,13 @@ const STATUS_OPTS: { s: Exclude<AttStatus, "none">; label: string; cls: string; 
 ];
 
 /* ------------------------------ Add player ------------------------------ */
-function AddModal({ self }: { self: boolean }) {
-  const { isAdmin, act, closeModal, setMe, toast } = useApp();
+function AddModal() {
+  const { act, closeModal, toast } = useApp();
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [status, setStatus] = useState<Exclude<AttStatus, "none">>("present");
   const [photo, setPhoto] = useState<string | null>(null);
-  const [skill, setSkill] = useState(6.5);
+  const [skill, setSkill] = useState(6);
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
@@ -168,18 +191,17 @@ function AddModal({ self }: { self: boolean }) {
       name: `${first.trim()} ${last.trim()}`,
       status,
       photo,
-      ...(isAdmin ? { skill } : {}),
+      skill,
     });
     setBusy(false);
     if (r.ok) {
-      if (self && typeof r.playerId === "number") setMe(r.playerId);
-      toast(self ? "Benvenuto in squadra! ⚽" : "Giocatore aggiunto");
+      toast("Giocatore aggiunto");
       closeModal();
     }
   };
 
   return (
-    <Sheet title={self ? "Registrati" : "Aggiungi Giocatore / Ospite"} onClose={closeModal}>
+    <Sheet title="Aggiungi Giocatore / Ospite" onClose={closeModal}>
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-2">
           <input className="input" placeholder="Nome" value={first} onChange={(e) => setFirst(e.target.value)} autoCapitalize="words" />
@@ -201,7 +223,6 @@ function AddModal({ self }: { self: boolean }) {
           </div>
         </div>
         <PhotoPicker value={photo} onChange={setPhoto} name={first} />
-        {isAdmin ? (
           <div>
             <div className="mb-1 flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-muted">
               <span>Punteggio tecnico (nascosto)</span>
@@ -209,13 +230,8 @@ function AddModal({ self }: { self: boolean }) {
             </div>
             <input type="range" min={1} max={10} step={0.5} value={skill} onChange={(e) => setSkill(Number(e.target.value))} className="w-full accent-[#b6ff2e]" />
           </div>
-        ) : (
-          <p className="rounded-xl bg-white/5 p-3 text-xs text-muted">
-            Il livello tecnico lo assegna l&apos;organizzatore e resta riservato: serve solo a bilanciare le squadre.
-          </p>
-        )}
         <button className="btn btn-neon w-full !py-3" disabled={busy} onClick={submit}>
-          {busy ? "Salvo…" : self ? "Entra in squadra" : "Aggiungi alla rosa"}
+          {busy ? "Salvo…" : "Aggiungi alla rosa"}
         </button>
       </div>
     </Sheet>
@@ -266,29 +282,22 @@ function AdminModal({ onLogin }: { onLogin: (t: string) => void }) {
 
 /* ------------------------------ Match settings ------------------------------ */
 function SettingsModal() {
-  const { state, act, closeModal, toast } = useApp();
+  const { state, act, closeModal, toast, isAdmin } = useApp();
   const router = useRouter();
   const m = state.match;
   const closed = m.status === "closed";
+  const past = closed || new Date(m.startsAt).getTime() < Date.now();
   const [start] = useState(() => {
-    // partita già giocata: proponi la settimana dopo (o la prima data futura)
+    // partita già giocata: proponi la prima settimana futura
     const d = new Date(m.startsAt);
-    if (closed) do d.setDate(d.getDate() + 7); while (d.getTime() < Date.now());
+    while (d.getTime() < Date.now()) d.setDate(d.getDate() + 7);
     return toLocalInput(d.toISOString());
   });
   const [date, setDate] = useState(start.slice(0, 10));
   const [time, setTime] = useState(start.slice(11));
-  const [location, setLocation] = useState(m.location);
+  const [location, setLocation] = useState<string>(FIELDS.find((f) => f === m.location) ?? FIELDS[0]);
   const [busy, setBusy] = useState(false);
-
   const when = new Date(`${date}T${time}`);
-  const valid = !isNaN(when.getTime());
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
-    return { value: toLocalInput(d.toISOString()).slice(0, 10), d };
-  });
-  const label = "mb-1 block text-[11px] font-black uppercase tracking-wider text-muted";
 
   const send = async (type: "newMatch" | "updateMatch") => {
     if (when.getTime() < Date.now()) return toast("Scegli una data futura", "err");
@@ -303,43 +312,24 @@ function SettingsModal() {
 
   return (
     <Sheet title="Organizza la giornata" onClose={closeModal}>
-      <div className="space-y-3">
-        <div>
-          <span className={label}>Giorno</span>
-          <div className="grid grid-cols-4 gap-2">
-            {days.map(({ value, d }) => (
-              <button key={value} type="button" onClick={() => setDate(value)} className={`btn !px-1 !py-2 text-xs ${date === value ? "btn-neon" : "btn-ghost"}`}>
-                {d.toLocaleDateString("it-IT", { weekday: "short", day: "numeric" })}
-              </button>
-            ))}
-          </div>
+      <div className="space-y-4">
+        <Calendar value={date} onChange={setDate} />
+        <TimePicker value={time} onChange={setTime} />
+        <FieldPicker value={location} onChange={setLocation} />
+        <div className="rounded-2xl border border-neon/40 bg-neon/10 p-3 text-center text-sm font-black">
+          {when.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })} · ore {time}
+          <div className="text-neon">{location}</div>
         </div>
-        <label className="block">
-          <span className={label}>Data (anche più avanti)</span>
-          <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
-        <label className="block">
-          <span className={label}>Ora</span>
-          <input type="time" className="input" value={time} onChange={(e) => setTime(e.target.value)} />
-        </label>
-        <label className="block">
-          <span className={label}>Campo</span>
-          <input className="input" value={location} onChange={(e) => setLocation(e.target.value)} />
-        </label>
-        {valid && (
-          <div className="rounded-xl bg-white/5 p-3 text-center text-sm font-bold">
-            {when.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ore {time}
-          </div>
-        )}
         {!closed && (
-          <button className="btn btn-neon w-full !py-3" disabled={busy || !valid} onClick={() => send("updateMatch")}>
+          <button className="btn btn-neon w-full !py-3" disabled={busy} onClick={() => send("updateMatch")}>
             Salva la giornata {m.giornata} e avvisa tutti
           </button>
         )}
-        <button className="btn btn-gold w-full" disabled={busy || !valid} onClick={() => send("newMatch")}>
-          <Plus size={18} /> Crea una nuova giornata e avvisa tutti
-        </button>
-        <p className="text-center text-[11px] text-muted">Con una nuova giornata le presenze ripartono da zero.</p>
+        {(isAdmin || past) && (
+          <button className="btn btn-gold w-full" disabled={busy} onClick={() => send("newMatch")}>
+            <Plus size={18} /> Crea una nuova giornata e avvisa tutti
+          </button>
+        )}
       </div>
     </Sheet>
   );
@@ -350,7 +340,7 @@ function EditPlayerModal({ playerId }: { playerId: number }) {
   const { byId, act, closeModal, toast } = useApp();
   const p = byId.get(playerId);
   const [name, setName] = useState(p?.name ?? "");
-  const [skill, setSkill] = useState(p?.skill ?? 6.5);
+  const [skill, setSkill] = useState(p?.skill ?? 6);
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!p) return null;
@@ -385,6 +375,21 @@ function EditPlayerModal({ playerId }: { playerId: number }) {
         >
           Salva
         </button>
+        {p.registered && (
+          <button
+            className="btn btn-ghost w-full"
+            onClick={async () => {
+              if (!confirm(`Azzerare il PIN di ${p.name}? Dovrà registrarsi di nuovo con lo stesso nome.`)) return;
+              const r = await act({ type: "updatePlayer", playerId, resetPin: true });
+              if (r.ok) {
+                toast("PIN azzerato");
+                closeModal();
+              }
+            }}
+          >
+            Azzera PIN
+          </button>
+        )}
         <button
           className="btn w-full border border-no/40 bg-no/10 text-no"
           onClick={async () => {

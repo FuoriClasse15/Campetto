@@ -136,14 +136,14 @@ export function NotifyWidget() {
     if (!pushSupported()) setStatus("unsupported");
     else if (Notification.permission === "denied") setStatus("denied");
     else if (Notification.permission === "granted")
-      subscribePush(me).then(() => setStatus("on")).catch(() => setStatus("off"));
+      subscribePush().then(() => setStatus("on")).catch(() => setStatus("off"));
     else setStatus("off");
   }, [me]);
 
   const enable = async () => {
     try {
       if ((await Notification.requestPermission()) !== "granted") return setStatus("denied");
-      await subscribePush(me);
+      await subscribePush();
       setStatus("on");
       toast("Notifiche attive: ti avvisiamo per la prossima giornata");
     } catch {

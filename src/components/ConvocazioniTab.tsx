@@ -40,7 +40,7 @@ export function ConvocazioniTab() {
 
   const url = () => `${window.location.origin}/partita/${matchId}`;
   const message = () =>
-    `⚽ *CALCETTO* – ${cap(fmtDay(match.startsAt))} ore ${fmtTime(match.startsAt)}\n📍 ${match.location}\n\nChi c'è? Segna la tua presenza (Presente / In forse / Assente) da qui 👇\n${url()}`;
+    `⚽ *CALCETTO* – ${cap(fmtDay(match.startsAt))} ore ${fmtTime(match.startsAt)}\n📍 ${match.location}\n\nChi c'è? Registrati col tuo nome e segna la presenza da qui 👇\n${url()}`;
 
   const share = () => window.open(`https://wa.me/?text=${encodeURIComponent(message())}`, "_blank");
   const copy = async () => {
@@ -85,7 +85,7 @@ export function ConvocazioniTab() {
                 </span>
               </div>
             </div>
-            {isAdmin && (
+            {(isAdmin || meView) && (
               <button
                 onClick={() => openModal({ kind: "settings" })}
                 className="flex h-9 w-9 items-center justify-center rounded-xl bg-black/30 text-white/80"
@@ -105,7 +105,7 @@ export function ConvocazioniTab() {
           )}
           <button
             className="btn btn-neon mt-4 w-full !py-3"
-            onClick={() => openModal({ kind: isAdmin ? "settings" : "admin" })}
+            onClick={() => openModal({ kind: isAdmin || meView ? "settings" : "identity" })}
           >
             📅 Scegli giorno, data e ora
           </button>
@@ -128,8 +128,8 @@ export function ConvocazioniTab() {
         >
           <UserRound className="text-gold" />
           <div className="flex-1">
-            <div className="text-sm font-black text-gold">Chi sei?</div>
-            <div className="text-xs text-white/70">Seleziona il tuo nome per aggiornare la tua presenza.</div>
+            <div className="text-sm font-black text-gold">Registrati o accedi</div>
+            <div className="text-xs text-white/70">Scrivi il tuo nome per segnare la presenza.</div>
           </div>
         </button>
       )}
@@ -209,6 +209,7 @@ export function ConvocazioniTab() {
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide">
                     {isMe && <span className="rounded bg-neon px-1.5 py-0.5 text-black">Tu</span>}
+                    {isAdmin && !p.registered && <span className="text-muted">Senza accesso</span>}
                     {p.guest && <span className="rounded bg-sky-400/20 px-1.5 py-0.5 text-sky-300">Ospite</span>}
                     {s === "none" && <span className="text-muted">Non risposto</span>}
                   </div>
@@ -232,8 +233,8 @@ export function ConvocazioniTab() {
             );
           })}
         </div>
-        {!closed && (
-          <button className="btn btn-ghost mt-3 w-full border-dashed !py-3" onClick={() => openModal({ kind: "add", self: !isAdmin && !meView })}>
+        {isAdmin && !closed && (
+          <button className="btn btn-ghost mt-3 w-full border-dashed !py-3" onClick={() => openModal({ kind: "add" })}>
             <Plus size={18} /> Aggiungi Giocatore / Ospite
           </button>
         )}

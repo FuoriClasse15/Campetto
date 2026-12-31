@@ -45,8 +45,8 @@ export async function syncLineup(matchId: string) {
     let team: "A" | "B";
     if (a.length !== b.length) team = a.length < b.length ? "A" : "B";
     else {
-      const sa = a.reduce((s, r) => s + (skillOf.get(r.playerId) ?? 6.5), 0);
-      const sb = b.reduce((s, r) => s + (skillOf.get(r.playerId) ?? 6.5), 0);
+      const sa = a.reduce((s, r) => s + (skillOf.get(r.playerId) ?? 6), 0);
+      const sb = b.reduce((s, r) => s + (skillOf.get(r.playerId) ?? 6), 0);
       team = sa === sb ? (Math.random() < 0.5 ? "A" : "B") : sa < sb ? "A" : "B";
     }
     const mine = rows.filter((r) => r.team === team);

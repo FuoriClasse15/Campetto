@@ -152,6 +152,7 @@ export async function buildState(
       scoreB: m.scoreB,
     },
     isAdmin,
+    me,
     players: allPlayers.map((p) => ({
       id: p.id,
       name: p.name,
@@ -160,7 +161,7 @@ export async function buildState(
       photoV: p.photo ? p.photoV : 0,
       price: priceFor(p.skill),
       form: form.get(p.id) ?? [],
-      ...(isAdmin ? { skill: p.skill } : {}),
+      ...(isAdmin ? { skill: p.skill, registered: !!p.pinHash } : {}),
     })),
     attendance: attMap,
     lineup: lin.map((l) => ({ playerId: l.playerId, team: l.team as "A" | "B", x: l.x, y: l.y })),

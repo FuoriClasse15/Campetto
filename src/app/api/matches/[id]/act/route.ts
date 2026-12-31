@@ -4,14 +4,16 @@ import { db } from "@/db";
 import { attendance, lineup, matches, picks, players, ratings } from "@/db/schema";
 import { BUDGET, PICK_COUNT, type Action, type ActResult } from "@/lib/types";
 import { priceFor } from "@/lib/pricing";
-import { isAdminReq } from "@/lib/server/auth";
-import { ensureSeed, newMatchId } from "@/lib/server/seed";
+import { isAdminReq, playerFromReq } from "@/lib/server/auth";
+import { FIELDS } from "@/lib/fields";
+import { currentMatchId, ensureSeed, newMatchId } from "@/lib/server/seed";
 import { shuffleLineup, syncLineup } from "@/lib/server/lineup";
 import { notifyAll } from "@/lib/server/push";
 
 export const dynamic = "force-dynamic";
 
 const ADMIN_ONLY = new Set([
+  "addPlayer",
   "updatePlayer",
   "removePlayer",
   "shuffle",
@@ -19,8 +21,6 @@ const ADMIN_ONLY = new Set([
   "lineupSwap",
   "saveResults",
   "reopen",
-  "updateMatch",
-  "newMatch",
 ]);
 
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
@@ -47,7 +47,7 @@ async function announce(req: Request, id: string, when: Date, location: string, 
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id: matchId } = await ctx.params;
-  const admin = isAdminReq(req);
+  const admin = await isAdminReq(req);
   let a: Action;
   try {
     a = (await req.json()) as Action;
@@ -56,10 +56,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   }
   if (ADMIN_ONLY.has(a.type) && !admin) return fail("Serve la modalità Admin", 403);
 
+  const user = await playerFromReq(req);
+  if (!admin && !user) return fail("Registrati o accedi per continuare", 401);
+  // chi non è admin agisce solo per sé
+  if (!admin && user) {
+    const target = a.type === "setAttendance" || a.type === "setPhoto" ? a.playerId : a.type === "setPicks" ? a.ownerId : user.id;
+    if (target !== user.id) return fail("Puoi modificare solo il tuo profilo", 403);
+  }
+  const who = user?.name ?? "L'organizzatore";
+
   await ensureSeed();
   const [match] = await db.select().from(matches).where(eq(matches.id, matchId));
   if (!match) return fail("Partita non trovata", 404);
   const isClosed = match.status === "closed";
+  if (!admin && matchId !== (await currentMatchId())) return fail("Questa è una partita passata");
 
   switch (a.type) {
     case "setAttendance": {
@@ -92,7 +102,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         (p) => p.active && p.name.toLowerCase() === name.toLowerCase(),
       );
       if (existing) return fail("Esiste già un giocatore con questo nome: selezionalo dalla lista");
-      const skill = admin && typeof a.skill === "number" ? clamp(a.skill, 1, 10) : 6.5;
+      const skill = typeof a.skill === "number" ? clamp(a.skill, 1, 10) : 6;
       const photo = validPhoto(a.photo) ? a.photo : null;
       const [created] = await db
         .insert(players)
@@ -121,6 +131,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         set.name = n;
       }
       if (typeof a.skill === "number") set.skill = clamp(a.skill, 1, 10);
+      if (a.resetPin) Object.assign(set, { pinHash: null, pinFails: 0, pinLockedUntil: null });
       if (Object.keys(set).length) await db.update(players).set(set).where(eq(players.id, a.playerId));
       return reply({ ok: true });
     }
@@ -221,23 +232,29 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     case "updateMatch": {
       const d = new Date(a.startsAt);
       if (isNaN(d.getTime())) return fail("Data non valida");
-      const location = cleanName(a.location).slice(0, 80) || "Campo da calcetto";
+      const location = FIELDS.find((x) => x === a.location);
+      if (!location) return fail("Scegli un campo");
+      if (!admin && (isClosed || d.getTime() < Date.now())) return fail("Scegli una data futura per una partita ancora aperta");
       await db
         .update(matches)
         .set({ startsAt: d, location, city: "Saponara" })
         .where(eq(matches.id, matchId));
       const changed = d.getTime() !== match.startsAt.getTime() || location !== match.location;
-      const notified = changed && !isClosed ? await announce(req, matchId, d, location, "⚽ Partita spostata") : 0;
+      const notified = changed && !isClosed ? await announce(req, matchId, d, location, `⚽ ${who} ha spostato la partita`) : 0;
       return reply({ ok: true, notified });
     }
 
     case "newMatch": {
       const d = new Date(a.startsAt);
       if (isNaN(d.getTime())) return fail("Data non valida");
+      if (!admin && !isClosed && match.startsAt.getTime() > Date.now())
+        return fail("C'è già una giornata in programma: modifica quella");
+      const location = FIELDS.find((x) => x === a.location);
+      if (!location) return fail("Scegli un campo");
+      if (d.getTime() < Date.now()) return fail("Scegli una data futura");
       const id = newMatchId();
-      const location = cleanName(a.location).slice(0, 80) || match.location;
       await db.insert(matches).values({ id, startsAt: d, location, city: "Saponara" });
-      const notified = await announce(req, id, d, location, "⚽ Nuova giornata di calcetto");
+      const notified = await announce(req, id, d, location, `⚽ Nuova giornata, organizza ${who}`);
       return reply({ ok: true, id, notified });
     }
 

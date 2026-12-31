@@ -13,6 +13,8 @@ export type PlayerView = {
   photoV: number;
   /** Only present for admins. */
   skill?: number;
+  /** Only present for admins. */
+  registered?: boolean;
   price: number;
   /** Last (up to 5) base ratings, oldest first. */
   form: number[];
@@ -66,6 +68,7 @@ export type AppState = {
   now: number;
   match: MatchView;
   isAdmin: boolean;
+  me: number | null;
   players: PlayerView[];
   attendance: Record<string, AttStatus>;
   lineup: LineupRow[];
@@ -96,7 +99,7 @@ export type Action =
   | { type: "setAttendance"; playerId: number; status: AttStatus }
   | { type: "addPlayer"; name: string; status: AttStatus; photo?: string | null; skill?: number }
   | { type: "setPhoto"; playerId: number; photo: string | null }
-  | { type: "updatePlayer"; playerId: number; name?: string; skill?: number }
+  | { type: "updatePlayer"; playerId: number; name?: string; skill?: number; resetPin?: boolean }
   | { type: "removePlayer"; playerId: number }
   | { type: "shuffle" }
   | { type: "lineupMove"; playerId: number; x: number; y: number }

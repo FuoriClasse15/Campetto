@@ -16,7 +16,10 @@ export const players = pgTable("players", {
   photo: text("photo"),
   photoV: bigint("photo_v", { mode: "number" }).notNull().default(0),
   // Hidden technical score: never exposed to non-admin clients.
-  skill: real("skill").notNull().default(6.5),
+  skill: real("skill").notNull().default(6),
+    pinHash: text("pin_hash"),
+    pinFails: integer("pin_fails").notNull().default(0),
+    pinLockedUntil: timestamp("pin_locked_until", { withTimezone: true }),
   guest: boolean("guest").notNull().default(false),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

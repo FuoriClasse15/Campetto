@@ -2,7 +2,7 @@ export const pushSupported = () =>
   typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
 /** Iscrive questo telefono alle notifiche della giornata. Il permesso deve essere già concesso. */
-export async function subscribePush(playerId: number | null) {
+export async function subscribePush() {
   await navigator.serviceWorker.register("/sw.js");
   const reg = await navigator.serviceWorker.ready;
   const { publicKey } = (await (await fetch("/api/push")).json()) as { publicKey: string };
@@ -12,8 +12,8 @@ export async function subscribePush(playerId: number | null) {
     (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(bin, (c) => c.charCodeAt(0)) }));
   const res = await fetch("/api/push", {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ sub: sub.toJSON(), playerId }),
+    headers: { "content-type": "application/json", "x-player-token": localStorage.getItem("calcetto_session") ?? "" },
+    body: JSON.stringify({ sub: sub.toJSON() }),
   });
   if (!res.ok) throw new Error("subscribe failed");
 }
