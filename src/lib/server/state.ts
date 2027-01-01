@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { attendance, lineup, matches, picks, players, ratings } from "@/db/schema";
 import { priceFor } from "@/lib/pricing";
 import { finalScore } from "@/lib/score";
+import { parseCard } from "@/lib/card";
 import type {
   AppState,
   AttStatus,
@@ -159,7 +160,8 @@ export async function buildState(
       guest: p.guest,
       active: p.active,
       photoV: p.photo ? p.photoV : 0,
-      price: priceFor(p.skill),
+      price: p.price ?? priceFor(p.skill),
+      card: parseCard(p.card),
       form: form.get(p.id) ?? [],
       ...(isAdmin ? { skill: p.skill, registered: !!p.pinHash } : {}),
     })),

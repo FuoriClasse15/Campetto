@@ -33,9 +33,11 @@ export function ConvocazioniTab() {
   }, [active, att]);
 
   const sorted = useMemo(
-    () => [...active].sort((a, b) => ORDER[stat(a.id)] - ORDER[stat(b.id)] || a.name.localeCompare(b.name)),
+    () => [...active].sort(
+      (a, b) => Number(b.id === me) - Number(a.id === me) || ORDER[stat(a.id)] - ORDER[stat(b.id)] || a.name.localeCompare(b.name),
+    ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [active, att],
+    [active, att, me],
   );
 
   const url = () => `${window.location.origin}/partita/${matchId}`;
@@ -68,6 +70,52 @@ export function ConvocazioniTab() {
 
   return (
     <div className="space-y-4 pb-4">
+      {/* Il mio profilo, per primo */}
+      {meView && (
+        <section className="rounded-3xl border-2 border-neon/60 bg-neon/10 p-4">
+          <div className="flex items-center gap-3">
+            <Avatar player={meView} size={52} ring={stat(meView.id) === "maybe" ? "maybe" : null} />
+            <div className="min-w-0 flex-1">
+              <div className="font-display truncate text-xl">{meView.name}</div>
+              <div className="text-xs text-white/70">
+                {closed
+                  ? "Partita giocata"
+                  : `${cap(fmtDay(match.startsAt))} ore ${fmtTime(match.startsAt)}: ci sei?`}
+              </div>
+            </div>
+          </div>
+          {!closed && (
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {BTN.map((b) => (
+                <button
+                  key={b.s}
+                  type="button"
+                  aria-pressed={stat(meView.id) === b.s}
+                  onClick={() => setStatus(meView.id, b.s)}
+                  className={`btn !gap-1 !px-1 !py-3 text-xs ${stat(meView.id) === b.s ? b.on : "btn-ghost"}`}
+                >
+                  {b.icon} {b.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Identity */}
+      {!meView && !isAdmin && (
+        <button
+          onClick={() => openModal({ kind: "identity" })}
+          className="pop-in flex w-full items-center gap-3 rounded-2xl border border-gold/50 bg-gold/10 p-3 text-left"
+        >
+          <UserRound className="text-gold" />
+          <div className="flex-1">
+            <div className="text-sm font-black text-gold">Registrati o accedi</div>
+            <div className="text-xs text-white/70">Scrivi il tuo nome per segnare la presenza.</div>
+          </div>
+        </button>
+      )}
+
       {/* Share banner */}
       <section className="relative overflow-hidden rounded-3xl border border-neon/30 bg-gradient-to-br from-[#16351f] via-[#0f2417] to-[#0a1510] p-4 shadow-[0_18px_40px_-20px_rgba(182,255,46,0.45)]">
         <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-neon/15 blur-3xl" />
@@ -119,20 +167,6 @@ export function ConvocazioniTab() {
           </div>
         </div>
       </section>
-
-      {/* Identity */}
-      {!meView && !isAdmin && (
-        <button
-          onClick={() => openModal({ kind: "identity" })}
-          className="pop-in flex w-full items-center gap-3 rounded-2xl border border-gold/50 bg-gold/10 p-3 text-left"
-        >
-          <UserRound className="text-gold" />
-          <div className="flex-1">
-            <div className="text-sm font-black text-gold">Registrati o accedi</div>
-            <div className="text-xs text-white/70">Scrivi il tuo nome per segnare la presenza.</div>
-          </div>
-        </button>
-      )}
 
       {/* Counter */}
       <section className="card p-4">

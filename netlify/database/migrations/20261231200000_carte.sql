@@ -1,0 +1,2 @@
+ALTER TABLE players ADD COLUMN IF NOT EXISTS card text;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS price integer;

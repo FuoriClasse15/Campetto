@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Calcetto Manager & Fanta-League",
+  title: "Calcetto Manager & Fanta-Camp Nou",
   description:
     "Organizza il calcetto con gli amici: convocazioni via WhatsApp, squadre bilanciate e mini-fantacalcio.",
 };

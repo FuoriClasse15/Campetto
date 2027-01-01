@@ -6,6 +6,7 @@ import { BUDGET, PICK_COUNT, type Action, type ActResult } from "@/lib/types";
 import { priceFor } from "@/lib/pricing";
 import { isAdminReq, playerFromReq } from "@/lib/server/auth";
 import { FIELDS } from "@/lib/fields";
+import { MAX_PRICE, cleanCard } from "@/lib/card";
 import { currentMatchId, ensureSeed, newMatchId } from "@/lib/server/seed";
 import { shuffleLineup, syncLineup } from "@/lib/server/lineup";
 import { notifyAll } from "@/lib/server/push";
@@ -16,6 +17,7 @@ const ADMIN_ONLY = new Set([
   "addPlayer",
   "updatePlayer",
   "removePlayer",
+  "saveCard",
   "shuffle",
   "lineupMove",
   "lineupSwap",
@@ -149,6 +151,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       return reply({ ok: true });
     }
 
+    case "saveCard": {
+      const card = cleanCard(a.stats, a.manual);
+      if (!card) return fail("Valori non validi");
+      const price = clamp(Math.round(Number(a.price) || 1), 1, MAX_PRICE);
+      await db.update(players).set({ card: JSON.stringify(card), price }).where(eq(players.id, a.playerId));
+      return reply({ ok: true });
+    }
+
     case "shuffle": {
       if (isClosed) return fail("La partita è terminata");
       await shuffleLineup(matchId);
@@ -193,7 +203,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       if (!owner) return fail("Utente non valido");
       const chosen = ids.map((i) => all.find((p) => p.id === i && p.active));
       if (chosen.some((c) => !c)) return fail("Giocatore non valido");
-      const cost = chosen.reduce((s, c) => s + priceFor(c!.skill), 0);
+      const cost = chosen.reduce((s, c) => s + (c!.price ?? priceFor(c!.skill)), 0);
       if (cost > BUDGET) return fail(`Budget superato (${cost}/${BUDGET})`);
       await db.delete(picks).where(and(eq(picks.matchId, matchId), eq(picks.ownerId, a.ownerId)));
       await db.insert(picks).values(ids.map((playerId) => ({ matchId, ownerId: a.ownerId, playerId })));

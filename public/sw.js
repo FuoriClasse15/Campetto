@@ -5,6 +5,7 @@ self.addEventListener("push", (e) => {
       body: d.body || "",
       icon: "/icon-192.png",
       data: { url: d.url || "/" },
+      badge: "/icon-192.png",
       vibrate: [200, 100, 200],
     }),
   );

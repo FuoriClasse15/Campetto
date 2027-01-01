@@ -53,11 +53,18 @@ export function encrypt(sub: Sub, payload: string): Buffer {
   return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, body]);
 }
 
-/** Invia la notifica a tutti i dispositivi iscritti. Ritorna quante sono state accettate. */
-export async function notifyAll(msg: { title: string; body: string; url: string }, origin: string): Promise<number> {
+type Msg = { title: string; body: string; url: string };
+
+/** Invia la notifica agli iscritti (tutti, alcuni giocatori o un solo telefono). */
+export async function sendPush(msg: Msg, origin: string, only: { playerIds?: number[]; endpoint?: string } = {}) {
   const { publicKey, jwk } = await vapid();
   const key = createPrivateKey({ key: jwk, format: "jwk" });
-  const subs = await db.select().from(pushSubs);
+  const subs = (await db.select().from(pushSubs)).filter(
+    (s) =>
+      (!only.endpoint || s.endpoint === only.endpoint) &&
+      (!only.playerIds || (s.playerId != null && only.playerIds.includes(s.playerId))),
+  );
+  let status = 0;
   const results = await Promise.all(
     subs.map(async (s) => {
       try {
@@ -77,11 +84,16 @@ export async function notifyAll(msg: { title: string; body: string; url: string 
           signal: AbortSignal.timeout(5000),
         });
         if (res.status === 404 || res.status === 410) await db.delete(pushSubs).where(eq(pushSubs.endpoint, s.endpoint));
+        status = res.status;
+        if (!res.ok) console.error("push rifiutata", new URL(s.endpoint).hostname, res.status, await res.text());
         return res.ok;
-      } catch {
+      } catch (e) {
+        console.error("push non inviata", e);
         return false;
       }
     }),
   );
-  return results.filter(Boolean).length;
+  return { sent: results.filter(Boolean).length, status };
 }
+
+export const notifyAll = async (msg: Msg, origin: string) => (await sendPush(msg, origin)).sent;

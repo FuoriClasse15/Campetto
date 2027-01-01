@@ -20,6 +20,8 @@ export const players = pgTable("players", {
     pinHash: text("pin_hash"),
     pinFails: integer("pin_fails").notNull().default(0),
     pinLockedUntil: timestamp("pin_locked_until", { withTimezone: true }),
+  card: text("card"),
+  price: integer("price"),
   guest: boolean("guest").notNull().default(false),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

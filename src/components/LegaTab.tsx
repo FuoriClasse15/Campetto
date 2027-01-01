@@ -7,6 +7,8 @@ import { BUDGET, PICK_COUNT, type LeaderEntry, type PlayerView } from "@/lib/typ
 import { useApp } from "./ctx";
 import { Avatar, Sticker } from "./Avatar";
 import { FormBar } from "./Widgets";
+import { PlayerCard } from "./PlayerCard";
+import { overallOf } from "@/lib/card";
 
 export function LegaTab() {
   const { state, byId, me, meView, isAdmin, act, openModal, toast } = useApp();
@@ -52,7 +54,7 @@ export function LegaTab() {
           <Trophy size={26} />
         </div>
         <div>
-          <h1 className="font-display text-2xl leading-none">Fanta-League</h1>
+          <h1 className="font-display text-2xl leading-none">Fanta-Camp Nou</h1>
           <div className="mt-1 text-[11px] text-muted">Mini-fantacalcio del gruppo · classifica live</div>
         </div>
       </div>
@@ -83,11 +85,33 @@ export function LegaTab() {
         </div>
       )}
 
+      {/* Le carte */}
+      <section>
+        <h2 className="font-display text-lg">Le carte</h2>
+        <div className="mb-2 text-[11px] text-muted">{isAdmin ? "Tocca una carta per impostare valori, media, costo e foto." : "Scorri per vedere tutti."}</div>
+        {market.length === 0 ? (
+          <div className="card p-4 text-center text-sm text-muted">Le carte compaiono quando qualcuno si registra.</div>
+        ) : (
+          <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+            {market.map((p) =>
+              isAdmin ? (
+                <button key={p.id} type="button" className="snap-start text-left active:scale-95" onClick={() => openModal({ kind: "card", playerId: p.id })}>
+                  <PlayerCard player={p} card={p.card} price={p.price} />
+                </button>
+              ) : (
+                <div key={p.id} className="snap-start">
+                  <PlayerCard player={p} card={p.card} price={p.price} />
+                </div>
+              ),
+            )}
+          </div>
+        )}
+      </section>
+
       {/* League leaders */}
       <section>
         <h2 className="font-display mb-2 text-lg">Protagonisti della Lega</h2>
         <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
-          <Leader title="Top Scorer" emoji="⚽" unit="gol" list={state.leaders.scorers} byId={byId} />
           <Leader title="MVP della Lega" emoji="👑" unit="MVP" list={state.leaders.mvps} byId={byId} />
           <Leader title="Goal più belli" emoji="🚀" unit="goal" list={state.leaders.bestGoals} byId={byId} />
           <Leader title="Re del Clamoroso" emoji="🤦" unit="errori" list={state.leaders.flops} byId={byId} />
@@ -179,11 +203,7 @@ export function LegaTab() {
                   const p = chosen[i] != null ? byId.get(chosen[i]) : undefined;
                   return p ? (
                     <div key={i} className="flex justify-center">
-                      <Sticker
-                        player={p}
-                        width={92}
-                        footer={<div className="text-[10px] font-bold text-gold">{p.price} cr</div>}
-                      />
+                      <PlayerCard player={p} card={p.card} price={p.price} width={96} />
                     </div>
                   ) : (
                     <div
@@ -214,7 +234,7 @@ export function LegaTab() {
             {!picks.locked && (
               <div className="mt-3 space-y-2">
                 <div className="text-[11px] text-muted">
-                  Scegli esattamente {PICK_COUNT} giocatori. I prezzi dipendono dal valore: impossibile prendere tre fuoriclasse!
+                  Scegli esattamente {PICK_COUNT} giocatori. Il costo di ogni giocatore lo decide l'admin.
                 </div>
                 {market.map((p) => {
                   const on = chosen.includes(p.id);
@@ -284,7 +304,6 @@ export function LegaTab() {
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-extrabold">{p.name}</div>
                       <div className="flex flex-wrap gap-1 text-[9px] font-black uppercase">
-                        {r.goals > 0 && <span className="rounded bg-white/10 px-1.5 py-0.5">⚽ {r.goals}</span>}
                         {r.mvp && <span className="rounded bg-gold/20 px-1.5 py-0.5 text-gold">MVP +1</span>}
                         {r.bestGoal && <span className="rounded bg-neon/20 px-1.5 py-0.5 text-neon">Goal +2</span>}
                         {r.missedGoal && <span className="rounded bg-no/20 px-1.5 py-0.5 text-no">Clamoroso −1</span>}
@@ -369,6 +388,7 @@ function MarketRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="truncate text-sm font-extrabold">{p.name}</span>
+          {p.card && <span className="font-display rounded bg-[#ffd75e] px-1.5 text-xs text-[#2a1d00]">{overallOf(p.card)}</span>}
           <span
             className={`h-2 w-2 shrink-0 rounded-full ${
               status === "present" ? "bg-yes" : status === "maybe" ? "bg-maybe" : status === "absent" ? "bg-no" : "bg-muted/50"

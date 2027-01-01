@@ -10,7 +10,8 @@ export type ModalState =
   | { kind: "admin" }
   | { kind: "settings" }
   | { kind: "results" }
-  | { kind: "editPlayer"; playerId: number };
+  | { kind: "editPlayer"; playerId: number }
+  | { kind: "card"; playerId: number };
 
 export type Ctx = {
   matchId: string;

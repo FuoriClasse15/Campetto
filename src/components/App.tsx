@@ -173,24 +173,6 @@ export function App({ matchId }: { matchId: string }) {
   const reminderActive =
     !!state && state.match.status === "open" && myStatus === "maybe" && msLeft > 0 && msLeft <= 3600_000;
 
-  useEffect(() => {
-    if (!reminderActive || me == null) return;
-    const key = `calcetto_reminded_${matchId}_${me}`;
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, "1");
-    try {
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        navigator.serviceWorker?.ready.then((reg) =>
-          reg.showNotification("⚽ Calcetto tra meno di 1 ora!", {
-            body: "Sei segnato 'In forse': conferma se ci sei o meno.",
-          }),
-        );
-      }
-    } catch {
-      /* ignore */
-    }
-  }, [reminderActive, me, matchId]);
-
   const ctx: Ctx | null = state
     ? {
         matchId,
@@ -240,7 +222,7 @@ export function App({ matchId }: { matchId: string }) {
   const NAV: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "convocazioni", label: "Convocazioni", icon: <Users size={22} /> },
     { id: "campo", label: "Campo", icon: <Goal size={22} /> },
-    { id: "lega", label: "Fanta-Lega", icon: <Trophy size={22} /> },
+    { id: "lega", label: "Fanta-Camp Nou", icon: <Trophy size={22} /> },
   ];
 
   return (
@@ -254,7 +236,7 @@ export function App({ matchId }: { matchId: string }) {
             <div className="leading-none">
               <div className="font-display text-[15px]">Calcetto Manager</div>
               <div className="mt-0.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-neon">
-                <span className="live-dot h-1.5 w-1.5 rounded-full bg-neon" /> Fanta-League · Live
+                <span className="live-dot h-1.5 w-1.5 rounded-full bg-neon" /> Fanta-Camp Nou · Live
               </div>
             </div>
           </div>

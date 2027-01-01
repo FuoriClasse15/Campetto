@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellRing, Droplets, Wind, ChevronRight, Crown } from "lucide-react";
+import { Droplets, Wind, ChevronRight, Crown } from "lucide-react";
 import { useApp } from "./ctx";
 import { Avatar } from "./Avatar";
 import { cap, fmtShort } from "@/lib/client/format";
-import { pushSupported, subscribePush } from "@/lib/client/push";
+import { NotifySetup } from "./NotifySetup";
 
 export function Countdown({ iso, closed }: { iso: string; closed?: boolean }) {
   const { serverOffset } = useApp();
@@ -129,45 +129,11 @@ export function WeatherWidget() {
 }
 
 export function NotifyWidget() {
-  const { me, toast } = useApp();
-  const [status, setStatus] = useState<"loading" | "unsupported" | "off" | "denied" | "on">("loading");
-
-  useEffect(() => {
-    if (!pushSupported()) setStatus("unsupported");
-    else if (Notification.permission === "denied") setStatus("denied");
-    else if (Notification.permission === "granted")
-      subscribePush().then(() => setStatus("on")).catch(() => setStatus("off"));
-    else setStatus("off");
-  }, [me]);
-
-  const enable = async () => {
-    try {
-      if ((await Notification.requestPermission()) !== "granted") return setStatus("denied");
-      await subscribePush();
-      setStatus("on");
-      toast("Notifiche attive: ti avvisiamo per la prossima giornata");
-    } catch {
-      toast("Non riesco ad attivare le notifiche, riprova", "err");
-    }
-  };
-
+  const { me } = useApp();
   return (
-    <div className="card col-span-2 flex flex-col justify-between p-3">
-      <div className="text-[10px] font-black uppercase tracking-widest text-muted">Notifiche</div>
-      <div className="mt-1 flex items-center gap-2">
-        {status === "on" ? <BellRing className="text-neon" size={26} /> : <Bell className="text-gold" size={26} />}
-        <div className="text-[11px] leading-snug text-white/75">Sai subito giorno e ora della partita.</div>
-      </div>
-      {status === "on" && <div className="mt-2 text-[11px] font-bold text-neon">Notifiche attive ✓</div>}
-      {status === "denied" && <div className="mt-2 text-[11px] text-muted">Bloccate: riattivale dalle impostazioni del browser</div>}
-      {status === "unsupported" && (
-        <div className="mt-2 text-[11px] text-muted">Apri il link in Chrome. Su iPhone: Safari, Condividi, Aggiungi a Home.</div>
-      )}
-      {status === "off" && (
-        <button className="btn btn-neon mt-2 !py-1.5 text-[11px]" onClick={enable}>
-          Attiva notifiche
-        </button>
-      )}
+    <div className="card col-span-2 p-3">
+      <div className="mb-2 text-[10px] font-black uppercase tracking-widest text-muted">Notifiche</div>
+      <NotifySetup key={me ?? 0} />
     </div>
   );
 }

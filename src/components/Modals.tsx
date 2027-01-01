@@ -3,7 +3,10 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Check, CircleHelp, Minus, Plus, Trash2, X, ShieldCheck, Crown, Rocket } from "lucide-react";
-import type { AttStatus } from "@/lib/types";
+import { BUDGET, type AttStatus } from "@/lib/types";
+import { MAX_PRICE, STATS, average } from "@/lib/card";
+import { PlayerCard } from "./PlayerCard";
+import { NotifySetup } from "./NotifySetup";
 import { useApp, type ModalState } from "./ctx";
 import { Avatar } from "./Avatar";
 import { processPhoto } from "@/lib/client/photo";
@@ -46,6 +49,8 @@ export function ModalHost({ modal, onAdminLogin }: { modal: ModalState; onAdminL
       return <ResultsModal />;
     case "editPlayer":
       return <EditPlayerModal playerId={modal.playerId} />;
+    case "card":
+      return <CardModal playerId={modal.playerId} />;
   }
 }
 
@@ -57,6 +62,7 @@ function IdentityModal() {
   const [pin, setPin] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
 
   const submit = async () => {
     setBusy(true);
@@ -69,7 +75,7 @@ function IdentityModal() {
       const j = (await res.json()) as { ok: boolean; token?: string; error?: string };
       if (j.ok && j.token) {
         login(j.token);
-        closeModal();
+        setDone(true);
         toast(mode === "register" ? "Benvenuto in squadra! ⚽" : "Bentornato!");
       } else toast(j.error ?? "Errore", "err");
     } catch {
@@ -77,6 +83,19 @@ function IdentityModal() {
     }
     setBusy(false);
   };
+
+  if (done)
+    return (
+      <Sheet title="Attiva le notifiche" onClose={closeModal}>
+        <div className="space-y-4">
+          <p className="text-sm text-white/80">Ultimo passo: così sai subito quando si gioca e dove.</p>
+          <NotifySetup onDone={closeModal} />
+          <button className="btn btn-ghost w-full" onClick={closeModal}>
+            Chiudi
+          </button>
+        </div>
+      </Sheet>
+    );
 
   return (
     <Sheet title={mode === "register" ? "Registrati" : "Accedi"} onClose={closeModal}>
@@ -337,7 +356,7 @@ function SettingsModal() {
 
 /* ------------------------------ Edit player (admin) ------------------------------ */
 function EditPlayerModal({ playerId }: { playerId: number }) {
-  const { byId, act, closeModal, toast } = useApp();
+  const { byId, act, closeModal, openModal, toast } = useApp();
   const p = byId.get(playerId);
   const [name, setName] = useState(p?.name ?? "");
   const [skill, setSkill] = useState(p?.skill ?? 6);
@@ -375,6 +394,9 @@ function EditPlayerModal({ playerId }: { playerId: number }) {
         >
           Salva
         </button>
+        <button className="btn btn-gold w-full" onClick={() => openModal({ kind: "card", playerId })}>
+          Modifica carta e costo
+        </button>
         {p.registered && (
           <button
             className="btn btn-ghost w-full"
@@ -402,6 +424,82 @@ function EditPlayerModal({ playerId }: { playerId: number }) {
           }}
         >
           <Trash2 size={16} /> Rimuovi dalla rosa
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ------------------------------ Carta Fanta (admin) ------------------------------ */
+function CardModal({ playerId }: { playerId: number }) {
+  const { byId, act, closeModal, toast } = useApp();
+  const p = byId.get(playerId);
+  const [stats, setStats] = useState<number[]>(p?.card?.stats ?? STATS.map(() => 60));
+  const [manual, setManual] = useState<number | null>(p?.card?.manual ?? null);
+  const [price, setPrice] = useState(p?.price ?? 5);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!p) return null;
+  const overall = manual ?? average(stats);
+  const slider = (value: number, onChange: (n: number) => void, label: string) => (
+    <input type="range" min={1} max={99} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} className="min-w-0 flex-1 accent-[#f5c542]" />
+  );
+
+  const save = async () => {
+    setBusy(true);
+    const r = await act({ type: "saveCard", playerId, stats, manual, price });
+    const r2 = r.ok && photo ? await act({ type: "setPhoto", playerId, photo }) : r;
+    setBusy(false);
+    if (r2.ok) {
+      toast("Carta salvata ✨");
+      closeModal();
+    }
+  };
+
+  return (
+    <Sheet title="Carta giocatore" onClose={closeModal}>
+      <div className="space-y-4">
+        <div className="flex justify-center">
+          <PlayerCard player={p} card={{ stats, manual }} price={price} width={200} photo={photo} />
+        </div>
+        <PhotoPicker value={photo} onChange={setPhoto} name={p.name} />
+        <div className="space-y-2">
+          {STATS.map((s, i) => {
+            const set = (n: number) => setStats((v) => v.map((x, j) => (j === i ? Math.max(1, Math.min(99, n)) : x)));
+            return (
+              <div key={s.key} className="rounded-xl bg-black/25 px-3 py-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black">{s.name}</span>
+                  <Stepper value={stats[i]} onChange={set} min={1} max={99} />
+                </div>
+                <div className="flex">{slider(stats[i], set, s.name)}</div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="rounded-2xl border border-gold/50 bg-gold/10 p-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-sm font-black text-gold">Media finale</div>
+              <div className="text-[11px] text-muted">{manual == null ? "Calcolata dai sei valori" : `Scelta da te (media: ${average(stats)})`}</div>
+            </div>
+            <Stepper value={overall} onChange={setManual} min={1} max={99} />
+          </div>
+          {manual != null && (
+            <button type="button" className="mt-2 text-[11px] font-bold text-neon" onClick={() => setManual(null)}>
+              ↻ Torna alla media automatica
+            </button>
+          )}
+        </div>
+        <div className="flex items-center justify-between rounded-2xl border border-neon/40 bg-neon/10 p-3">
+          <div>
+            <div className="text-sm font-black text-neon">Costo</div>
+            <div className="text-[11px] text-muted">Ognuno ha {BUDGET} crediti per 3 giocatori</div>
+          </div>
+          <Stepper value={price} onChange={setPrice} min={1} max={MAX_PRICE} />
+        </div>
+        <button className="btn btn-gold w-full !py-3" disabled={busy} onClick={save}>
+          {busy ? "Salvo…" : "Salva carta"}
         </button>
       </div>
     </Sheet>
@@ -437,7 +535,7 @@ function Stepper({
   );
 }
 
-type Row = { played: boolean; rating: number; goals: number; missedGoal: boolean; missedPenalty: boolean };
+type Row = { played: boolean; rating: number; missedGoal: boolean; missedPenalty: boolean };
 
 function ResultsModal() {
   const { state, act, closeModal, toast } = useApp();
@@ -451,18 +549,16 @@ function ResultsModal() {
     for (const p of active) {
       const r = state.ratings.find((x) => x.playerId === p.id);
       init[p.id] = r
-        ? { played: true, rating: r.rating, goals: r.goals, missedGoal: r.missedGoal, missedPenalty: r.missedPenalty }
-        : { played: !hasRatings && state.attendance[p.id] === "present", rating: 6, goals: 0, missedGoal: false, missedPenalty: false };
+        ? { played: true, rating: r.rating, missedGoal: r.missedGoal, missedPenalty: r.missedPenalty }
+        : { played: !hasRatings && state.attendance[p.id] === "present", rating: 6, missedGoal: false, missedPenalty: false };
     }
     return init;
   });
   const [mvp, setMvp] = useState<number | null>(state.ratings.find((r) => r.mvp)?.playerId ?? null);
   const [best, setBest] = useState<number | null>(state.ratings.find((r) => r.bestGoal)?.playerId ?? null);
 
-  const goalsOf = (t: "A" | "B") =>
-    active.reduce((s, p) => s + (rows[p.id]?.played && teamOf.get(p.id) === t ? rows[p.id].goals : 0), 0);
-  const [scoreA, setScoreA] = useState<number>(m.scoreA ?? goalsOf("A"));
-  const [scoreB, setScoreB] = useState<number>(m.scoreB ?? goalsOf("B"));
+  const [scoreA, setScoreA] = useState<number>(m.scoreA ?? 0);
+  const [scoreB, setScoreB] = useState<number>(m.scoreB ?? 0);
   const [busy, setBusy] = useState(false);
 
   const sorted = useMemo(
@@ -486,8 +582,8 @@ function ResultsModal() {
       scoreA,
       scoreB,
       rows: playedList.map((p) => {
-        const { rating, goals, missedGoal, missedPenalty } = rows[p.id];
-        return { playerId: p.id, rating, goals, missedGoal, missedPenalty };
+        const { rating, missedGoal, missedPenalty } = rows[p.id];
+        return { playerId: p.id, rating, missedGoal, missedPenalty };
       }),
       mvpId: mvp != null && ids.has(mvp) ? mvp : null,
       bestGoalId: best != null && ids.has(best) ? best : null,
@@ -542,15 +638,6 @@ function ResultsModal() {
               <Stepper value={scoreB} onChange={setScoreB} />
             </div>
           </div>
-          <button
-            className="mt-2 w-full text-center text-[11px] font-bold text-neon"
-            onClick={() => {
-              setScoreA(goalsOf("A"));
-              setScoreB(goalsOf("B"));
-            }}
-          >
-            ↻ Calcola dai gol dei giocatori
-          </button>
         </div>
 
         <div className="space-y-2">
@@ -589,10 +676,6 @@ function ResultsModal() {
                       <div className="flex items-center gap-1.5">
                         <span className="text-[10px] font-black uppercase text-muted">Voto</span>
                         <Stepper value={r.rating} onChange={(v) => set(p.id, { rating: v })} step={0.5} min={1} max={10} fmt={(n) => n.toFixed(1)} />
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] font-black uppercase text-muted">Gol</span>
-                        <Stepper value={r.goals} onChange={(v) => set(p.id, { goals: v })} max={30} />
                       </div>
                     </div>
                   )}

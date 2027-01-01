@@ -16,6 +16,7 @@ export type PlayerView = {
   /** Only present for admins. */
   registered?: boolean;
   price: number;
+  card: import("./card").Card | null;
   /** Last (up to 5) base ratings, oldest first. */
   form: number[];
 };
@@ -89,7 +90,7 @@ export type AppState = {
 export type SaveResultsPayload = {
   scoreA: number;
   scoreB: number;
-  rows: { playerId: number; rating: number; goals: number; missedGoal: boolean; missedPenalty: boolean }[];
+  rows: { playerId: number; rating: number; goals?: number; missedGoal: boolean; missedPenalty: boolean }[];
   mvpId: number | null;
   bestGoalId: number | null;
   close: boolean;
@@ -101,6 +102,7 @@ export type Action =
   | { type: "setPhoto"; playerId: number; photo: string | null }
   | { type: "updatePlayer"; playerId: number; name?: string; skill?: number; resetPin?: boolean }
   | { type: "removePlayer"; playerId: number }
+  | { type: "saveCard"; playerId: number; stats: number[]; manual: number | null; price: number }
   | { type: "shuffle" }
   | { type: "lineupMove"; playerId: number; x: number; y: number }
   | { type: "lineupSwap"; a: number; b: number }
