@@ -6,7 +6,7 @@ import { sendPush } from "@/lib/server/push";
 
 export const dynamic = "force-dynamic";
 
-// Richiamata ogni 10 minuti: un'ora prima avvisa chi è ancora "In forse", una volta sola.
+// Richiamata ogni 15 minuti: un'ora prima avvisa chi è ancora "In forse", una volta sola.
 export async function POST(req: Request) {
   const [m] = await db.select().from(matches).orderBy(desc(matches.createdAt)).limit(1);
   if (!m || m.status !== "open") return NextResponse.json({ sent: 0 });
