@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Check, CircleHelp, Minus, Plus, Trash2, X, ShieldCheck, Crown, Rocket } from "lucide-react";
-import { BUDGET, type AttStatus } from "@/lib/types";
+import { BUDGET, type AttStatus, type PlayerView } from "@/lib/types";
 import { MAX_PRICE, STATS, average } from "@/lib/card";
 import { PlayerCard } from "./PlayerCard";
 import { NotifySetup } from "./NotifySetup";
@@ -535,6 +535,68 @@ function Stepper({
   );
 }
 
+const TONES = {
+  gold: { box: "border-gold/50 bg-gold/10", text: "text-gold", on: "bg-gold text-black shadow-[0_0_14px_rgba(245,197,66,0.6)]" },
+  neon: { box: "border-neon/50 bg-neon/10", text: "text-neon", on: "bg-neon text-black shadow-[0_0_14px_rgba(182,255,46,0.6)]" },
+};
+
+/** Scelta di un premio: si apre una griglia di figurine da toccare. */
+function AwardPicker({
+  title,
+  bonus,
+  icon,
+  tone,
+  players,
+  value,
+  onChange,
+}: {
+  title: string;
+  bonus: string;
+  icon: React.ReactNode;
+  tone: keyof typeof TONES;
+  players: PlayerView[];
+  value: number | null;
+  onChange: (v: number | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const t = TONES[tone];
+  const chosen = players.find((p) => p.id === value);
+  return (
+    <div className={`rounded-2xl border p-3 ${t.box}`}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 text-left active:scale-[0.98]">
+        {chosen ? <Avatar player={chosen} size={46} /> : <span className={`flex h-[46px] w-[46px] items-center justify-center rounded-full bg-black/30 ${t.text}`}>{icon}</span>}
+        <span className="min-w-0 flex-1">
+          <span className={`block text-[11px] font-black uppercase tracking-wider ${t.text}`}>{title}</span>
+          <span className="font-display block truncate text-lg">{chosen?.name ?? "Tocca per scegliere"}</span>
+        </span>
+        <span className={`font-display rounded-xl px-2.5 py-1 text-lg ${t.on}`}>{bonus}</span>
+      </button>
+      {open && (
+        <div className="pop-in mt-3 grid grid-cols-3 gap-2">
+          {players.map((p) => {
+            const on = p.id === value;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  onChange(on ? null : p.id);
+                  setOpen(false);
+                }}
+                className={`flex min-w-0 flex-col items-center gap-1.5 rounded-2xl p-2 active:scale-90 ${on ? t.on : "bg-black/30"}`}
+              >
+                <Avatar player={p} size={44} />
+                <span className="w-full truncate text-center text-[11px] font-extrabold">{p.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 type Row = { played: boolean; rating: number; missedGoal: boolean; missedPenalty: boolean };
 
 function ResultsModal() {
@@ -596,32 +658,6 @@ function ResultsModal() {
     }
   };
 
-  const picker = (
-    title: string,
-    bonus: string,
-    icon: React.ReactNode,
-    cls: string,
-    value: number | null,
-    setter: (v: number | null) => void,
-  ) => (
-    <div className={`rounded-2xl border p-3 ${cls}`}>
-      <div className="mb-1.5 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm font-black">
-          {icon} {title}
-        </div>
-        <span className="font-display text-base">{bonus}</span>
-      </div>
-      <select className="input !py-2" value={value ?? ""} onChange={(e) => setter(e.target.value ? Number(e.target.value) : null)}>
-        <option value="">— Nessuno —</option>
-        {playedList.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-
   return (
     <Sheet title="Pagelle & Risultato" onClose={closeModal}>
       <div className="space-y-4">
@@ -641,8 +677,8 @@ function ResultsModal() {
         </div>
 
         <div className="space-y-2">
-          {picker("MVP della Partita", "+1", <Crown size={18} className="text-gold" />, "border-gold/50 bg-gold/10", mvp, setMvp)}
-          {picker("Miglior Goal", "+2", <Rocket size={18} className="text-neon" />, "border-neon/40 bg-neon/10", best, setBest)}
+          <AwardPicker title="MVP della Partita" bonus="+1" icon={<Crown size={20} />} tone="gold" players={playedList} value={mvp} onChange={setMvp} />
+          <AwardPicker title="Miglior Goal" bonus="+2" icon={<Rocket size={20} />} tone="neon" players={playedList} value={best} onChange={setBest} />
         </div>
 
         <div>
@@ -697,7 +733,7 @@ function ResultsModal() {
           </div>
         </div>
 
-        <div className="sticky bottom-0 -mx-5 -mb-5 space-y-2 border-t border-line bg-panel p-4">
+        <div className="sticky -bottom-5 -mx-5 -mb-5 space-y-2 border-t border-line bg-panel p-4">
           <button className="btn btn-gold w-full !py-3" disabled={busy || playedList.length === 0} onClick={() => save(true)}>
             {m.status === "closed" ? "Salva modifiche" : "Chiudi partita e calcola voti"}
           </button>
